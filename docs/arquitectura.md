@@ -18,6 +18,8 @@ flowchart LR
 
 ## Flujo integrado de recomendación
 
+El alta editorial usa un servicio de [catálogo](../backend/services/catalog.py) y un [repositorio de reservas](../backend/repositories/song_registrations.py). La colección MongoDB `song_registrations` coordina reservas únicas e idempotentes y conserva el trabajo pendiente. La ficha se confirma antes del `MERGE` del nodo Neo4j; el estado solo pasa a disponible al confirmar ambos motores. Un recuperador por lotes reanuda operaciones tras fallos o reinicios, sin transacción distribuida ni borrados compensatorios. No cambian PostgreSQL, el validador de fichas ni las relaciones de escucha. Véase [Registro de canciones](registro-canciones.md).
+
 Este recorrido muestra la operación `GET /api/v1/recommendations` con una sesión válida. El diagrama sigue el orden de las lecturas; las flechas de retorno indican resultados, no copias permanentes de los datos.
 
 ```mermaid

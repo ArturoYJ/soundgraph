@@ -40,7 +40,7 @@ Para detener la demo **sin borrar datos**, usa `docker compose -p soundgraph-dev
 3. Pulsa **Ver ficha** para leer el título, los créditos y las notas disponibles.
 4. Guarda la canción en **Para escuchar**, abre la playlist y recarga. La pista permanece; guardarla otra vez no la duplica.
 
-En **Mis playlists** puedes crear, renombrar, reordenar o eliminar listas y quitar pistas. El rol **Editor** puede actualizar notas y fuentes desde **Editorial**. En **Crear perfil** puedes abrir un perfil personal y luego volver a entrar desde **Mi código**; un perfil nuevo todavía no tiene historial de escucha. Consulta el [guion de demostración](docs/demostracion.md) para preparar los datos y ensayar estos recorridos.
+En **Mis playlists** puedes crear, renombrar, reordenar o eliminar listas y quitar pistas. El rol **Editor** puede actualizar notas y fuentes desde **Editorial** y usar **Agregar canción** para registrar título, artistas, créditos y notas con sus fuentes. No necesita Swagger, editar la semilla ni ejecutar comandos. Consulta el [procedimiento de registro y recuperación](docs/registro-canciones.md). En **Crear perfil** puedes abrir un perfil personal y luego volver a entrar desde **Mi código**; un perfil nuevo todavía no tiene historial de escucha. Consulta el [guion de demostración](docs/demostracion.md) para preparar los datos y ensayar estos recorridos.
 
 ## Arquitectura
 
@@ -94,7 +94,7 @@ La [guía de pruebas HTTP](docs/api/README.md#prueba-http-aislada) indica cómo 
 ## Documentación de entrega
 
 - [Índice de los ocho entregables](docs/entregables.md): propuesta, modelos, arquitectura, implementación, catálogo, backend, integración y pruebas.
-- [Catálogo de operaciones](docs/catalogo-operaciones.md) y [contrato OpenAPI versionado](docs/api/openapi.json): **18 operaciones en 12 rutas**.
+- [Catálogo de operaciones](docs/catalogo-operaciones.md) y [contrato OpenAPI versionado](docs/api/openapi.json): **19 operaciones en 12 rutas**.
 - [Seguimiento de cierre](docs/seguimiento-cierre.md): qué se comprobó y qué queda fuera del alcance.
 - [Evidencia histórica y antecedentes](docs/evidence/anteriores.md): ejecuciones y planes previos, separados de los resultados de cierre.
 

@@ -11,7 +11,7 @@ El objetivo es demostrar un flujo funcional que coordine datos transaccionales, 
 | Usuario de la demo | Necesidad | Operaciones |
 | --- | --- | --- |
 | Oyente | Entender la recomendación y conservar una canción | Entrar, descubrir, ver la ficha, guardar y volver a abrir la playlist. Desde Mis playlists puede crear, renombrar, eliminar, reordenar y quitar pistas. |
-| Editor | Corregir o actualizar el contexto de una canción | Reemplazar las notas editoriales y sus fuentes desde Editorial, sin cambiar las escuchas ni las playlists. |
+| Editor | Ampliar el catálogo y actualizar su contexto | Registrar canciones con título, artistas, créditos y notas; reemplazar las notas editoriales y sus fuentes desde Editorial, sin cambiar las escuchas ni las playlists. Véase [registro de canciones](registro-canciones.md). |
 
 El prototipo no reproduce audio ni recopila escuchas de usuarios reales. Los perfiles e historiales de demostración se precargan; también se pueden crear perfiles locales de oyente con nombre propio y acceso por código, sin historial inicial.
 

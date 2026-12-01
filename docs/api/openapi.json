@@ -1052,6 +1052,122 @@
       }
     },
     "/api/v1/songs": {
+      "post": {
+        "tags": [
+          "Editorial"
+        ],
+        "summary": "Register Song",
+        "operationId": "register_song_api_v1_songs_post",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "idempotency-key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$",
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SongInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongRegistration"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Reintento completado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongRegistration"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Sincronización pendiente; recuperación automática",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongRegistration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión o credenciales no válidas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Permiso u origen no permitido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Canción duplicada o clave de idempotencia reutilizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Entrada u orden no válido",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Una dependencia no está disponible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
       "get": {
         "tags": [
           "Editorial"
@@ -1479,6 +1595,56 @@
         ],
         "title": "Login"
       },
+      "NewCredit": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "role"
+        ],
+        "title": "NewCredit"
+      },
+      "NewEditorial": {
+        "properties": {
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/NewCredit"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Credits"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "credits"
+        ],
+        "title": "NewEditorial"
+      },
       "Note": {
         "properties": {
           "text": {
@@ -1762,6 +1928,26 @@
         ],
         "title": "Song"
       },
+      "SongInput": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "editorial": {
+            "$ref": "#/components/schemas/NewEditorial"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "editorial"
+        ],
+        "title": "SongInput"
+      },
       "SongPage": {
         "properties": {
           "items": {
@@ -1790,6 +1976,29 @@
         ],
         "title": "SongPage"
       },
+      "SongRegistration": {
+        "properties": {
+          "songId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,63}$",
+            "title": "Songid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "pending"
+            ],
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "songId",
+          "status"
+        ],
+        "title": "SongRegistration"
+      },
       "SongSummary": {
         "properties": {
           "songId": {
@@ -1800,6 +2009,18 @@
           "title": {
             "type": "string",
             "title": "Title"
+          },
+          "registrationStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "pending"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registrationstatus"
           }
         },
         "type": "object",
