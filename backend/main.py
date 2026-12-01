@@ -1,10 +1,11 @@
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path as FilePath
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import APIKeyCookie
@@ -14,9 +15,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend.errors import ApiError, missing_song
 from backend.repositories.music import CatalogRepository, GraphRepository
 from backend.repositories.sql import SqlRepository
+from backend.repositories.song_registrations import RegistrationRepository
+from backend.services import catalog as catalog_service
 from backend.schemas import (
     ID_PATTERN, CreatedProfile, ErrorBody, Health, Login, NoteUpdate, PersonalLogin, Playlist, PlaylistDetail,
     PlaylistInput, Playlists, Profile, ProfileInput, Recommendations, SavedTrack, Song, SongPage, TrackOrder,
+    SongInput, SongRegistration,
 )
 from backend.services import discovery, profiles, sessions
 from scripts.storage import DATABASE_ERRORS, connect_postgres, create_graph_driver, create_mongo_client
@@ -32,7 +36,15 @@ async def lifespan(app):
     with create_mongo_client() as mongo, create_graph_driver() as graph:
         app.state.catalog = CatalogRepository(mongo)
         app.state.graph = GraphRepository(graph)
-        yield
+        app.state.registrations = RegistrationRepository(mongo)
+        stop = asyncio.Event()
+        recovery = asyncio.create_task(catalog_service.recover(
+            app.state.catalog, app.state.graph, app.state.registrations, stop))
+        try:
+            yield
+        finally:
+            stop.set()
+            await recovery
 
 
 app = FastAPI(
@@ -120,6 +132,7 @@ def require_editor(profile: User):
 
 EditorAccess = Annotated[None, Depends(require_editor)]
 error_codes = {
+    409: {"model": ErrorBody, "description": "Canción duplicada o clave de idempotencia reutilizada"},
     401: {"model": ErrorBody, "description": "Sesión o credenciales no válidas"},
     403: {"model": ErrorBody, "description": "Permiso u origen no permitido"},
     404: {"model": ErrorBody, "description": "Recurso no disponible para el perfil"},
@@ -247,7 +260,21 @@ def remove_track(playlistId: ResourceId, songId: ResourceId, profile: User, sql:
     return Response(status_code=204)
 
 
-@api.get("/songs", response_model=SongPage, tags=["Editorial"], responses=documented(401, 403, 422, 503))
+@api.post("/songs", status_code=201, response_model=SongRegistration, tags=["Editorial"],
+          responses={200: {"model": SongRegistration, "description": "Reintento completado"},
+                     202: {"model": SongRegistration, "description": "Sincronización pendiente; recuperación automática"},
+                     **documented(401, 403, 409, 422, 503)})
+def register_song(payload: SongInput, request: Request, response: Response, _editor: EditorAccess,
+                  catalog: Catalog, graph: Graph,
+                  idempotency_key: Annotated[str, Header(pattern=r"^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$")]):
+    result, status = catalog_service.create(payload, idempotency_key.lower(), catalog, graph,
+                                            request.app.state.registrations)
+    response.status_code = status
+    return result
+
+
+@api.get("/songs", response_model=SongPage, response_model_exclude_unset=True,
+         tags=["Editorial"], responses=documented(401, 403, 422, 503))
 def editorial_catalog(
     _editor: EditorAccess, catalog: Catalog,
     after: Annotated[str | None, Query(pattern=ID_PATTERN)] = None,

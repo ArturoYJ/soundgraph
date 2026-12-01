@@ -8,6 +8,8 @@ La [validación aislada del 27 de noviembre](evidence/2026-11-27-cierre-candidat
 
 ## Operaciones de la aplicación
 
+La ampliación de alta editorial agrega `POST /songs` (PG para autorización, MG y NG para registro), exclusivamente para editor. Recibe título, créditos (al menos un artista) y notas opcionales con fuentes, con cabecera `Idempotency-Key`. Devuelve `201/200 {songId,status:"ready"}` o `202 {songId,status:"pending"}`. Duplicados por título y conjunto de artistas o una clave reutilizada con otros datos producen `409`; entrada inválida `422`. No crea escuchas. Los pendientes se identifican en el listado y se excluyen de los usos que requieren ficha disponible. Véanse [procedimiento y consistencia](registro-canciones.md) y la nueva [suite HTTP con regresión](../tests/http/test_catalog.py). Las evidencias históricas de noviembre no cubren esta ampliación.
+
 | ID · propósito | Ruta · motores | Entrada y validación | Salida esperada | Límites, errores y evidencia observada |
 | --- | --- | --- | --- | --- |
 | S-04 · crear perfil personal | `POST /profiles` · PG + NG | `displayName` de 1–100 caracteres; no admite rol ni ID | `201`, perfil oyente, código personal y cookie | H09 HTTP: creación, identidad aleatoria, rol listener y nodo creado. H10: alta durante fallo de Neo4j, `graphPending: true` y reconciliación. UI-02: creación visual. |

@@ -67,6 +67,27 @@ class Song(BaseModel):
 class SongSummary(BaseModel):
     songId: Identifier
     title: str
+    registrationStatus: Literal["pending"] | None = None
+
+
+class NewCredit(StrictInput):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    role: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class NewEditorial(StrictInput):
+    credits: list[NewCredit] = Field(min_length=1, max_length=20)
+    notes: list[Note] = Field(default_factory=list, max_length=20)
+
+
+class SongInput(StrictInput):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
+    editorial: NewEditorial
+
+
+class SongRegistration(BaseModel):
+    songId: Identifier
+    status: Literal["ready", "pending"]
 
 
 class SongPage(BaseModel):

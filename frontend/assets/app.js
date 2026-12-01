@@ -25,6 +25,7 @@ let sheetDismiss = null;
 let dirtyEditor = null;
 let accessMode = "create";
 let pendingAccess = null;
+let registeredSongId = null;
 
 function setAccessMode(mode, focus = false) {
   accessMode = mode;
@@ -62,10 +63,10 @@ class RequestError extends Error {
   }
 }
 
-async function api(path, { method = "GET", body } = {}) {
+async function api(path, { method = "GET", body, headers = {} } = {}) {
   const response = await fetch("/api/v1" + path, {
     method, credentials: "same-origin", cache: "no-store",
-    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    headers: { ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(10000),
   });
@@ -677,6 +678,9 @@ async function saveSheet({ song, affinity }, origin, back = null) {
 
 function editError(error, fallback) {
   switch (error.code) {
+    case "song_duplicate": return "Ya existe una canción con ese título y artistas. Revisa el catálogo.";
+    case "idempotency_conflict": return "Este intento ya se usó con otros datos. Cierra y abre un registro nuevo.";
+    case "artist_required": return "Incluye al menos un artista.";
     case "editor_required": return "Solo el perfil Editor puede consultar y editar estas fichas.";
     case "playlist_not_found": return "La playlist ya no está disponible.";
     case "song_not_found": return "La ficha ya no está disponible.";
@@ -852,12 +856,19 @@ function reorderSheet(origin, playlist) {
 }
 
 function renderEditorial({ items, nextAfter }, after) {
+  view.append(actions(button("Agregar canción", event => newSongSheet(event.currentTarget), "primary"),
+    button("Actualizar catálogo", () => renderRoute(), "quiet")));
   if (!items.length) view.append(panel("No encontramos fichas en esta página."));
   else {
     const list = el("ul", null, "playlists");
     for (const item of items) {
       const row = el("li", null, "surface playlist-row");
       const open = button("Editar notas", e => editorialSheet(e.currentTarget, item), "primary");
+      if (item.songId === registeredSongId) row.append(notice("Recién registrada"));
+      if (item.registrationStatus === "pending") {
+        open.disabled = true;
+        row.append(notice("Sincronización pendiente. La canción todavía no está disponible."));
+      }
       open.setAttribute("aria-label", "Editar notas de " + item.title);
       row.append(el("h2", item.title), open);
       list.append(row);
@@ -870,6 +881,116 @@ function renderEditorial({ items, nextAfter }, after) {
   if (pagination.childElementCount) {
     pagination.classList.add("page-actions", "follow");
     view.append(pagination);
+  }
+}
+
+function newSongSheet(origin) {
+  openSheet("management", "Agregar canción", origin);
+  const form = el("form");
+  let draft = null;
+  try { draft = JSON.parse(sessionStorage.getItem("song-registration-draft")); } catch (_) { /* Storage is optional. */ }
+  let key = draft?.key || crypto.randomUUID();
+  let submitted = draft?.payload || null;
+  const fields = el("div", null, "editorial-fields");
+  const entries = { credits: [], notes: [] };
+  function input(label, id, maximum, value = "", multiline = false) {
+    const control = el(multiline ? "textarea" : "input");
+    control.id = id; control.required = true; control.maxLength = maximum;
+    if (multiline) control.rows = 4;
+    control.value = value;
+    const caption = el("label", label); caption.htmlFor = id;
+    return { control, caption };
+  }
+  const title = input("Título (1–160 caracteres)", "song-title", 160, submitted?.title);
+  fields.append(title.caption, title.control);
+  let serial = 0;
+  function appendEntry(kind, values = {}, mandatory = false) {
+    const list = entries[kind];
+    if (list.length >= 20) return;
+    const credit = kind === "credits";
+    const id = ++serial;
+    const group = el("fieldset", null, "editorial-note");
+    group.append(el("legend", mandatory ? "Artista principal" : credit ? "Crédito" : "Nota editorial"));
+    const first = input(credit ? "Nombre" : "Texto (1–1000 caracteres)", "song-first-" + id,
+      credit ? 160 : 1000, credit ? values.name : values.text, !credit);
+    const second = input(credit ? "Función (por ejemplo: artista, compositor)" : "Fuente (1–200 caracteres)",
+      "song-second-" + id, credit ? 100 : 200, mandatory ? "artista" : credit ? values.role : values.source);
+    if (mandatory) second.control.readOnly = true;
+    const entry = { first: first.control, second: second.control };
+    list.push(entry);
+    group.append(first.caption, first.control, second.caption, second.control);
+    if (!mandatory) group.append(button("Quitar", () => { list.splice(list.indexOf(entry), 1); group.remove(); }, "quiet compact"));
+    fields.append(group);
+  }
+  const savedCredits = submitted?.editorial.credits || [{ name: "", role: "artista" }];
+  savedCredits.forEach((credit, index) => appendEntry("credits", credit, index === 0));
+  for (const note of submitted?.editorial.notes || []) appendEntry("notes", note);
+  form.append(fields, actions(
+    button("Añadir crédito", () => appendEntry("credits"), "quiet"),
+    button("Añadir nota y fuente", () => appendEntry("notes"), "quiet")));
+  const pendingNotice = notice(""); pendingNotice.hidden = true;
+  form.append(pendingNotice);
+  const read = () => ({ title: title.control.value.trim(), editorial: {
+    credits: entries.credits.map(e => ({ name: e.first.value.trim(), role: e.second.value.trim() })),
+    notes: entries.notes.map(e => ({ text: e.first.value.trim(), source: e.second.value.trim() })),
+  } });
+  const initial = JSON.stringify(read());
+  const discard = el("div", null, "discard-prompt"); discard.hidden = true;
+  let leave = () => closeSheet();
+  const stay = button("Seguir editando", () => { discard.hidden = true; form.hidden = false; title.control.focus(); }, "primary");
+  discard.append(notice("Hay datos en el formulario. Un registro ya aceptado seguirá sincronizándose."),
+    actions(stay, button("Cerrar formulario", () => leave(), "danger-outline")));
+  const isDirty = () => JSON.stringify(read()) !== initial;
+  function tryLeave(onDiscard = () => closeSheet()) {
+    if (!isDirty()) return onDiscard();
+    leave = onDiscard; form.hidden = true; discard.hidden = false; stay.focus();
+  }
+  dirtyEditor = { isDirty, tryLeave, hash: location.hash };
+  sheetDismiss = () => discard.hidden ? tryLeave() : stay.click();
+  managementForm(form, {
+    label: "Registrar canción", pending: "Registrando…", cancel: () => tryLeave(),
+    fallback: "No pudimos confirmar el registro. Reintenta: conservaremos el mismo intento para evitar duplicados.",
+    request: () => {
+      const payload = read();
+      if (!payload.title || payload.editorial.credits.some(c => !c.name || !c.role) ||
+          payload.editorial.notes.some(n => !n.text || !n.source)) throw new Error("Completa los campos obligatorios y las fuentes de cada nota.");
+      if (submitted && JSON.stringify(payload) !== JSON.stringify(submitted)) key = crypto.randomUUID();
+      submitted = payload;
+      try { sessionStorage.setItem("song-registration-draft", JSON.stringify({ key, payload })); } catch (_) { /* Optional. */ }
+      return () => api(paths.songs, { method: "POST", body: payload, headers: { "Idempotency-Key": key } });
+    },
+    success: result => {
+      if (result.status === "pending") {
+        pendingNotice.textContent = "Registro aceptado. Sincronización pendiente: todavía no está disponible. Se recuperará automáticamente; puedes reintentar para comprobarlo.";
+        pendingNotice.hidden = false;
+        renderRoute();
+        return;
+      }
+      try { sessionStorage.removeItem("song-registration-draft"); } catch (_) { /* Optional. */ }
+      closeSheet({ restore: false });
+      notify("Canción registrada. No se han generado escuchas.", "success");
+      showRegisteredSong(result.songId);
+    },
+  });
+  sheet.append(form, discard);
+  title.control.focus();
+}
+
+async function showRegisteredSong(songId) {
+  registeredSongId = songId;
+  try {
+    let after = null;
+    while (true) {
+      const page = await api(paths.songs + "?limit=20" + (after ? "&after=" + encodeURIComponent(after) : ""));
+      if (page.items.some(song => song.songId === songId) || !page.nextAfter) {
+        history.pushState(null, "", links.editorial + (after ? "?after=" + encodeURIComponent(after) : ""));
+        await renderRoute({ focus: true });
+        return;
+      }
+      after = page.nextAfter;
+    }
+  } catch (error) {
+    notify("Canción registrada. No pudimos actualizar el catálogo; vuelve a cargarlo.", "neutral");
   }
 }
 

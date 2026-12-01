@@ -5,7 +5,7 @@
 | Motor | Fuente oficial | Ejemplo concreto |
 | --- | --- | --- |
 | **PostgreSQL** | Perfiles, rol, sesiones, playlists y posición de sus pistas. | Al entrar, verifica el perfil. Al guardar o reordenar, aplica propiedad, unicidad y transacciones para no dejar pistas repetidas ni posiciones parciales. |
-| **MongoDB** | Ficha de canción: título, créditos y notas. | En «Ver ficha» se muestran datos del documento. En «Editorial» el editor lee y actualiza sus notas; no cambia títulos, créditos ni afinidad. También se comprueba que la ficha exista antes de guardar la pista. |
+| **MongoDB** | Ficha de canción: título, créditos y notas; reservas persistentes de altas web. | En «Ver ficha» se muestran datos del documento. En «Editorial» el editor agrega canciones y actualiza notas de fichas existentes; esa edición no cambia títulos, créditos ni afinidad. También se comprueba que la ficha esté disponible antes de guardar la pista. Véase [registro de canciones](registro-canciones.md). |
 | **Neo4j** | Relaciones de escucha entre perfiles y canciones. | Recorre escuchas compartidas para hallar candidatas que Ana no escuchó y cuenta **perfiles distintos**, no caminos. No guarda playlists ni interviene al editar notas. |
 
 Al recomendar, **PostgreSQL** valida la sesión → **Neo4j** obtiene candidatas y afinidad → **MongoDB** aporta las fichas. La API combina todo en una respuesta. Al gestionar una playlist la escritura va a PostgreSQL; al cambiar notas, a MongoDB. No se sincronizan copias de fichas entre motores.
